@@ -101,8 +101,7 @@ var cacheVolumes = []cacheVolume{
 		requires: requiresEBSCSIDriver,
 	},
 	{
-		// ! IMPORTANT: This case does NOT currently run in CI, which has no node with an instance-store disk. To run it, deploy a node
-		// labelled `s3.csi.aws.com/local-nvme=true` with a local-volume provisioner serving StorageClass `nvme-ssd` (e.g. on a dev cluster).
+		// CI's x86 EKS clusters set this up with scripts/eksctl-patch-nvme.json and scripts/local-static-provisioner.yaml.
 		// Same `ephemeral` type as above but from an instance-store disk, which the driver does not distinguish: this asserts the
 		// documented instance-store path caches like any ephemeral volume.
 		name: "an ephemeral cache on an NVMe instance store",

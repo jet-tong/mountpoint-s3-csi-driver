@@ -95,6 +95,12 @@ if [[ -n "${CLUSTER_PROFILE}" ]]; then
     PROFILE_TEARDOWN_HOOK=profile_teardown
 fi
 
+# Not arm: main's runs share the arm clusters, and a spec that differs from main's re-creates them whenever the two branches' runs alternate. Not profiles: they run only the scheduling tests.
+EKSCTL_PATCH_NVME_FILE=""
+if [[ "${CLUSTER_TYPE}" == "eksctl" && "${ARCH}" == "x86" && -z "${CLUSTER_PROFILE}" ]]; then
+    EKSCTL_PATCH_NVME_FILE=${BASE_DIR}/eksctl-patch-nvme.json
+fi
+
 CI_ROLE_ARN=${CI_ROLE_ARN:-""}
 CSI_DRIVER_IRSA_ROLE_ARN=${CSI_DRIVER_IRSA_ROLE_ARN:-}
 
@@ -134,7 +140,12 @@ function create_cluster() {
       "$K8S_VERSION_EKSCTL" \
       "$EKSCTL_PATCH_SELINUX_ENFORCING_FILE" \
       "$EKSCTL_PATCH_PROFILE_FILE" \
-      "$PROFILE_TEARDOWN_HOOK"
+      "$PROFILE_TEARDOWN_HOOK" \
+      "$EKSCTL_PATCH_NVME_FILE"
+  fi
+  if [[ -n "${EKSCTL_PATCH_NVME_FILE}" ]]; then
+    update_kubeconfig
+    $KUBECTL_BIN apply -f "${BASE_DIR}/local-static-provisioner.yaml" --kubeconfig "${KUBECONFIG}"
   fi
   if [[ -n "${CLUSTER_PROFILE}" ]]; then
     # Also run when re-using the cluster, so that changes to the profile's setup take effect.

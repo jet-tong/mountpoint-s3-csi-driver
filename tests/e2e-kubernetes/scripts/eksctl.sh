@@ -37,15 +37,19 @@ function eksctl_compute_cluster_spec_hash() {
   ZONES=${2}
   EKSCTL_PATCH_SELINUX_ENFORCING_FILE=${3}
   EKSCTL_PATCH_PROFILE_FILE=${4:-}
+  EKSCTL_PATCH_NVME_FILE=${5:-}
 
-  # Hash the profile patch's content, so that changing a profile re-creates its clusters.
-  # Clusters without a profile keep their existing hash.
+  # Hash the profile and NVMe patches' content, so that changing either re-creates the clusters using it.
   PROFILE_PATCH_HASH=""
   if [ -n "$EKSCTL_PATCH_PROFILE_FILE" ]; then
     PROFILE_PATCH_HASH="-$(sha256sum < "$EKSCTL_PATCH_PROFILE_FILE" | cut -d' ' -f1)"
   fi
+  NVME_PATCH_HASH=""
+  if [ -n "$EKSCTL_PATCH_NVME_FILE" ]; then
+    NVME_PATCH_HASH="-$(sha256sum < "$EKSCTL_PATCH_NVME_FILE" | cut -d' ' -f1)"
+  fi
 
-  echo -n "${NODE_TYPE}-${ZONES}-${EKSCTL_PATCH_SELINUX_ENFORCING_FILE}${PROFILE_PATCH_HASH}" | sha256sum | cut -d' ' -f1
+  echo -n "${NODE_TYPE}-${ZONES}-${EKSCTL_PATCH_SELINUX_ENFORCING_FILE}${PROFILE_PATCH_HASH}${NVME_PATCH_HASH}" | sha256sum | cut -d' ' -f1
 }
 
 # Checks whether existing cluster matches with expected specs to decide whether to re-use it.
@@ -75,8 +79,9 @@ function eksctl_create_cluster() {
   EKSCTL_PATCH_SELINUX_ENFORCING_FILE=${13}
   EKSCTL_PATCH_PROFILE_FILE=${14:-}
   PRE_DELETE_HOOK=${15:-}
+  EKSCTL_PATCH_NVME_FILE=${16:-}
 
-  CLUSTER_SPEC_HASH=$(eksctl_compute_cluster_spec_hash "${NODE_TYPE}" "${ZONES}" "${EKSCTL_PATCH_SELINUX_ENFORCING_FILE}" "${EKSCTL_PATCH_PROFILE_FILE}")
+  CLUSTER_SPEC_HASH=$(eksctl_compute_cluster_spec_hash "${NODE_TYPE}" "${ZONES}" "${EKSCTL_PATCH_SELINUX_ENFORCING_FILE}" "${EKSCTL_PATCH_PROFILE_FILE}" "${EKSCTL_PATCH_NVME_FILE}")
 
   # Check if cluster exists and matches our specs
   if eksctl_cluster_exists "${BIN}" "${CLUSTER_NAME}"; then
@@ -115,6 +120,12 @@ function eksctl_create_cluster() {
   if [ -n "$EKSCTL_PATCH_PROFILE_FILE" ]; then
     ${KUBECTL_BIN} patch -f $CLUSTER_FILE --local --type json --patch "$(cat $EKSCTL_PATCH_PROFILE_FILE)" -o yaml > $CLUSTER_FILE_TMP
     mv $CLUSTER_FILE_TMP $CLUSTER_FILE
+  fi
+
+  # Last, so the copy of nodegroup 0 takes its IAM and SELinux settings from the patches above.
+  if [ -n "$EKSCTL_PATCH_NVME_FILE" ]; then
+    ${KUBECTL_BIN} patch -f "$CLUSTER_FILE" --local --type json --patch "$(cat "$EKSCTL_PATCH_NVME_FILE")" -o yaml > "$CLUSTER_FILE_TMP"
+    mv "$CLUSTER_FILE_TMP" "$CLUSTER_FILE"
   fi
 
   ${BIN} create cluster -f "${CLUSTER_FILE}" --kubeconfig "${KUBECONFIG}"
