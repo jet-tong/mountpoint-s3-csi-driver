@@ -200,6 +200,12 @@ The `i3.8xlarge` instance type provides four NVMe instance storage disks. After 
 $ kubectl apply -f https://raw.githubusercontent.com/kubernetes-sigs/sig-storage-local-static-provisioner/refs/heads/master/helm/generated_examples/eks-nvme-ssd.yaml
 ```
 
+If your nodes have the `s3.csi.aws.com/agent-not-ready` [startup taint](CONFIGURATION.md#configure-node-startup-taint), let the provisioner tolerate it. Otherwise it never runs on them: no PV appears, so their Mountpoint Runner Pods stay `Pending` and the driver never removes the taint.
+
+```bash
+$ kubectl patch daemonset local-static-provisioner -n default -p '{"spec":{"template":{"spec":{"tolerations":[{"key":"s3.csi.aws.com/agent-not-ready","operator":"Exists"}]}}}}'
+```
+
 This should create a StorageClass named `nvme-ssd` and eight PVs for each local NVMe instance storage disk attached to two instances (four for each instance):
 
 ```bash
